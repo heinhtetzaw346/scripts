@@ -2,6 +2,7 @@
 
 YAD_PID_FILE="/tmp/yad_ovpnx.pid"
 VPN_ICON="openvpn"
+SELF_PATH="$(realpath "${BASH_SOURCE[0]}")"
 
 import() {
 	CONFIG_FILE=$(realpath "$1" 2>/dev/null)
@@ -37,7 +38,7 @@ connect() {
 			yad --notification \
 				--image="$VPN_ICON" \
 				--text="OpenVPN: Connected to ${CONNECT_CONFIG_NAME}" \
-				--command="/home/fureasu/.local/bin/ovpnx" &
+				--command="$SELF_PATH toggle" &
 			echo $! > "$YAD_PID_FILE"
 		fi
 	fi
@@ -62,6 +63,15 @@ disconnect() {
 		fi
 	fi
 	return $status
+}
+
+toggle() {
+	local SESSION_LIST=($(list s 2>/dev/null | grep "Config name:" | sed 's|Config name:||' | sed 's|^[[:space:]]*||'))
+	if [ ${#SESSION_LIST[@]} -gt 0 ]; then
+		disconnect "${SESSION_LIST[0]}"
+	else
+		connect
+	fi
 }
 
 stats() {
@@ -133,6 +143,9 @@ main() {
 		stats)
 			stats "$@"
 			;;
+		toggle)
+			toggle
+			;;
 		log)
 			log "$@"
 			;;
@@ -141,15 +154,6 @@ main() {
 			;;
 		*)
 			if [ -z "$ACTION" ]; then
-				if command -v yad > /dev/null 2>&1; then
-					SESSION_LIST=($(list s 2>/dev/null | grep "Config name:" | sed 's|Config name:||' | sed 's|^[[:space:]]*||'))
-					if [ ${#SESSION_LIST[@]} -gt 0 ]; then
-						disconnect "${SESSION_LIST[0]}"
-					else
-						connect
-					fi
-					exit 0
-				fi
 				help
 				exit 0
 			else
