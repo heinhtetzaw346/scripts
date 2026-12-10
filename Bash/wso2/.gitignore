@@ -4,4 +4,5 @@ out
 !README.md
 *.csv
 .env*
+!.env.sample
 !.env.tokens.sample

@@ -11,10 +11,11 @@ Specialized for **cross-version** (v4.1.0 → v4.7.0) and **cross-database** (My
 2. [Prerequisites & Environment Setup](#prerequisites--environment-setup)
 3. [Usage Guide: `import-apis.sh` (API Migration)](#1-import-apissh---api-migration)
 4. [Usage Guide: `import-apps-oauth2.sh` (Application & Key Migration)](#2-import-apps-oauth2sh---application--oauth2-key-migration)
-5. [Usage Guide: `get_api_security_scheme.sh` & `check-deployed-apis.sh`](#3-get_api_security_schemesh--check-deployed-apissh)
-6. [Usage Guide: `backup-api-definitions.sh` & `compare-api-definitions.sh`](#4-backup-api-definitionssh--compare-api-definitionssh)
-7. [End-to-End Migration Playbook](#end-to-end-migration-playbook)
-8. [Troubleshooting & Known Gotchas](#troubleshooting--known-gotchas)
+5. [Usage Guide: `create-app-and-keys.sh` (Application, Subscription & API Keys)](#5-create-app-and-keyssh---application-subscription--api-key-provisioning)
+6. [Usage Guide: `get_api_security_scheme.sh` & `check-deployed-apis.sh`](#3-get_api_security_schemesh--check-deployed-apissh)
+7. [Usage Guide: `backup-api-definitions.sh` & `compare-api-definitions.sh`](#4-backup-api-definitionssh--compare-api-definitionssh)
+8. [End-to-End Migration Playbook](#end-to-end-migration-playbook)
+9. [Troubleshooting & Known Gotchas](#troubleshooting--known-gotchas)
 
 ---
 
@@ -28,6 +29,7 @@ Specialized for **cross-version** (v4.1.0 → v4.7.0) and **cross-database** (My
 | [`check-deployed-apis.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/check-deployed-apis.sh) | Audits which gateway environments APIs are actively deployed to | Publisher v3 REST API |
 | [`backup-api-definitions.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/backup-api-definitions.sh) | Backs up OpenAPI/Swagger specs (`swagger.yaml`) to `./backups` | `apictl` |
 | [`compare-api-definitions.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/compare-api-definitions.sh) | Compares OpenAPI definitions between environments with semantic diff | `apictl` + `dyff` |
+| [`create-app-and-keys.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/create-app-and-keys.sh) | Creates an application, subscribes APIs, generates API-bound keys and associates them | DevPortal v3 REST API |
 
 ---
 
@@ -294,6 +296,70 @@ Compares OpenAPI definitions between two environments (or two versions) to detec
   target-env payment-service v1alpha \
   --output ./diff_payment_service.txt
 ```
+
+---
+
+## 5. `create-app-and-keys.sh` - Application, Subscription & API Key Provisioning
+
+Provisions the consumer side entirely over the **Developer Portal REST API v3** (apictl 4.7.x cannot create applications or subscribe). Uses the APIM 4.7 **API-bound API key** model: one key per API, associated with a subscribed application.
+
+### What it does
+1. Loads connection settings from `Bash/wso2/.env` (`APIM_BASE_URL`, `APIM_USERNAME`, `APIM_PASSWORD`), then only prompts for anything still missing.
+2. Authenticates via DCR (`/client-registration/v0.17/register`) + password grant (`/oauth2/token`), or reuses a supplied `--token`.
+3. Creates the application if missing (case-insensitive lookup), otherwise reuses it.
+4. Resolves each `name:version` through the public `/apis` search, creates the subscription (idempotent), and fails early with a tier hint on `400`.
+5. Generates the API key, re-reads it to obtain the `keyUUID`, then associates it with the application.
+6. Prints every API key in the final provisioning summary and writes an audit CSV to `out/` and `.agent-files/out/`; key values are never written to disk.
+
+### Usage
+
+```text
+./create-app-and-keys.sh --base-url <url> --app <name> --api <name:version> [options]
+
+  -b, --base-url <url>        Control plane base URL
+  -e, --env <label>           Environment label (audit only)
+      --env-file <path>       Alternate .env file (default: <script dir>/.env)
+      --token <bearer>        Reuse an existing OAuth2 token (skips DCR)
+  -u, --user / -p, --password Portal credentials (or $WSO2_USER / $WSO2_PASSWORD)
+  -a, --app <name>            Application name (tier fixed to Unlimited)
+      --token-type <type>     OAUTH | JWT
+      --api <name:version>    Repeatable API subscription
+      --api-tier <tier>       Subscription policy (default: Unlimited)
+      --skip-subscription     For subscriptionless APIs
+      --key-name <name>       Key name (default: application name)
+      --key-type <type>       PRODUCTION | SANDBOX (default: PRODUCTION)
+      --validity <seconds>    Key expiry (omit for none)
+      --rotate                Regenerate existing key (keeps association)
+      --skip-association      Do not associate keys
+      --dry-run / -y / --secure / --verbose
+```
+
+### Examples
+
+```bash
+# Create app + subscribe two APIs + one key each
+./create-app-and-keys.sh -b https://devapi-cp.example.com -u admin \
+  -a payment-consumer \
+  --api payment-gateway-internal:v1rc --api payment-gateway:v1alpha \
+  --api-tier Unlimited
+
+# Rotate sandbox keys with an existing token
+./create-app-and-keys.sh -b https://devapi-cp.example.com --token "$TOKEN" \
+  -a payment-consumer --api payment-gateway-internal:v1rc \
+  --key-type SANDBOX --rotate
+
+# Inspect the plan without touching the server
+./create-app-and-keys.sh -b https://devapi-cp.example.com -a demo \
+  --api pizza:v1.0.0 --dry-run
+```
+
+### Notes & limits
+- Configuration comes from `Bash/wso2/.env` when present, using `APIM_BASE_URL`, `APIM_USERNAME`, `APIM_PASSWORD` (aliases: `WSO2_BASE_URL`, `WSO2_USER`, `WSO2_PASSWORD`, `APIM_TOKEN`). Precedence is CLI flags > environment variables > `.env`; anything still missing is prompted for, and `-y` fails instead of prompting.
+- The application throttling policy is fixed to `Unlimited`; rate limits are enforced at the subscription tier (`--api-tier`).
+- Subscription/application workflows returning `202` are reported as `PENDING`; approve via `GET /api/am/admin/v4/workflows` and re-run.
+- Existing key values cannot be re-read from the API; re-run with `--rotate` to obtain a fresh value.
+- Every DCR login creates a new OAuth client in the Key Manager; prefer `--token` for repeated runs.
+- Reference: `.agent-files/out/wso2-app-subscription-apikey-api-research.md`.
 
 ---
 

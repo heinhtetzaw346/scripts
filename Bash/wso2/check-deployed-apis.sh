@@ -22,8 +22,8 @@ fi
 
 # APIM Base URL (from .env, overridable via environment)
 if [ -z "${APIM_BASE_URL}" ]; then
-    read -p "Enter APIM Base URL [https://nonprod-apim.yomabank.org]: " INPUT_URL
-    APIM_BASE_URL=${INPUT_URL:-https://nonprod-apim.yomabank.org}
+    read -p "Enter APIM Base URL [https://apim-dev.example.com]: " INPUT_URL
+    APIM_BASE_URL=${INPUT_URL:-https://apim-dev.example.com}
 fi
 
 # Ensure required credentials are present

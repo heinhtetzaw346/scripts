@@ -4,8 +4,8 @@
 if [ -n "$APIM_BASE_URL" ]; then
     echo "Using APIM_BASE_URL from environment: $APIM_BASE_URL"
 else
-    read -p "Enter APIM Base URL [https://nonprod-apim.yomabank.org]: " INPUT_URL
-    APIM_BASE_URL=${INPUT_URL:-https://nonprod-apim.yomabank.org}
+    read -p "Enter APIM Base URL [https://apim-dev.example.com]: " INPUT_URL
+    APIM_BASE_URL=${INPUT_URL:-https://apim-dev.example.com}
 fi
 
 # Load environment variables
