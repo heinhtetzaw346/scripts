@@ -43,6 +43,7 @@ process_args () {
       BACKUP="false"
     else
       TARGET="$arg"
+      TARGET_BASENAME="$(basename $TARGET)"
     fi
   done
 
@@ -113,7 +114,7 @@ theme () {
 
   if [ "$BACKUP" = "true" ]; then
     ## Get backup file name ##
-    BACKUP_FILE_NAME=$(cut -d "." -f1 <<< "$TARGET")
+    BACKUP_FILE_NAME=$(cut -d "." -f1 <<< "${TARGET_BASENAME}")
     BACKUP_FILE_PATH="${THEMES_DIR}/${BACKUP_FILE_NAME}"
     backup theme "$BACKUP_FILE_PATH"
   else
@@ -122,7 +123,7 @@ theme () {
 
   echo "Importing ${TARGET} to ${THEMES_DIR}"
   tar -C "${THEMES_DIR}" -xzvf "${TARGET}"
-  chown -R ${RHBK_USER}:${RHBK_USER} ${THEMES_DIR}/$(cut -d "." -f1 <<< "$TARGET")
+  chown -R ${RHBK_USER}:${RHBK_USER} ${THEMES_DIR}/$(cut -d "." -f1 <<< "${TARGET_BASENAME}")
   echo "Imported successfully"
 
   if [ "$RESTART" = "true" ]; then
@@ -136,12 +137,12 @@ jar () {
   process_args "$@"
 
   ## Get backup file path ## 
-  BACKUP_FILE_PATH="${THEMES_DIR}/${TARGET}"
+  BACKUP_FILE_PATH="${THEMES_DIR}/${TARGET_BASENAME}"
   backup jar "$BACKUP_FILE_PATH"
 
   echo "Importing ${TARGET} to ${JAR_DIR}"
   cp ${TARGET} ${JAR_DIR}
-  chown -R ${RHBK_USER}:${RHBK_USER} ${JAR_DIR}/${TARGET}
+  chown -R ${RHBK_USER}:${RHBK_USER} ${JAR_DIR}/${TARGET_BASENAME}
   echo "Imported successfully"
 
   if [ "$RESTART" = "true" ]; then
