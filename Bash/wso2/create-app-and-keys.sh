@@ -561,7 +561,13 @@ resolve_api() {
     local q
     # Search by name only, then filter on exact name+version client-side.
     q=$(urlencode "name:${name}")
-    do_public_request "/api/am/devportal/v3/apis?query=${q}&limit=100"
+    # Role-based visibility hides some APIs from anonymous search, so prefer
+    # the authenticated endpoint whenever a token is available.
+    if [ -n "$ACCESS_TOKEN" ]; then
+        do_request GET "/api/am/devportal/v3/apis?query=${q}&limit=100" || true
+    else
+        do_public_request "/api/am/devportal/v3/apis?query=${q}&limit=100"
+    fi
 
     if [ "$RESP_CODE" != "200" ]; then
         log failure "API search failed for '${name}:${version}' (HTTP ${RESP_CODE})"

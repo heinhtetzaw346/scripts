@@ -12,7 +12,7 @@ Specialized for **cross-version** (v4.1.0 → v4.7.0) and **cross-database** (My
 3. [Usage Guide: `import-apis.sh` (API Migration)](#1-import-apissh---api-migration)
 4. [Usage Guide: `import-apps-oauth2.sh` (Application & Key Migration)](#2-import-apps-oauth2sh---application--oauth2-key-migration)
 5. [Usage Guide: `create-app-and-keys.sh` (Application, Subscription & API Keys)](#5-create-app-and-keyssh---application-subscription--api-key-provisioning)
-6. [Usage Guide: `get_api_security_scheme.sh` & `check-deployed-apis.sh`](#3-get_api_security_schemesh--check-deployed-apissh)
+6. [Usage Guide: `get_api_security_scheme.sh`, `check-deployed-apis.sh` & `api-inventory.sh`](#3-get_api_security_schemesh-check-deployed-apissh--api-inventorysh)
 7. [Usage Guide: `backup-api-definitions.sh` & `compare-api-definitions.sh`](#4-backup-api-definitionssh--compare-api-definitionssh)
 8. [End-to-End Migration Playbook](#end-to-end-migration-playbook)
 9. [Troubleshooting & Known Gotchas](#troubleshooting--known-gotchas)
@@ -27,6 +27,7 @@ Specialized for **cross-version** (v4.1.0 → v4.7.0) and **cross-database** (My
 | [`import-apps-oauth2.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/import-apps-oauth2.sh) | Migrates applications, subscriptions, and OAuth2 client credentials | `apictl41` → `apictl47` |
 | [`get_api_security_scheme.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/get_api_security_scheme.sh) | Extracts authentication schemes and active subscriptions to CSV | Publisher v3 REST API |
 | [`check-deployed-apis.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/check-deployed-apis.sh) | Audits which gateway environments APIs are actively deployed to | Publisher v3 REST API |
+| [`api-inventory.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/api-inventory.sh) | Combined API inventory: resources, methods, backend URLs, security schemes, deployments, external/internal classification, and subscriptions | Publisher v3 REST API |
 | [`backup-api-definitions.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/backup-api-definitions.sh) | Backs up OpenAPI/Swagger specs (`swagger.yaml`) to `./backups` | `apictl` |
 | [`compare-api-definitions.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/compare-api-definitions.sh) | Compares OpenAPI definitions between environments with semantic diff | `apictl` + `dyff` |
 | [`create-app-and-keys.sh`](file:///home/heinhtetzaw346/repos/personal/scripts/Bash/wso2/create-app-and-keys.sh) | Creates an application, subscribes APIs, generates API-bound keys and associates them | DevPortal v3 REST API |
@@ -244,12 +245,23 @@ Recording: `Index, Application Name, Source Owner, Target Owner, Status, Message
 
 ---
 
-## 3. `get_api_security_scheme.sh` & `check-deployed-apis.sh`
+## 3. `get_api_security_scheme.sh`, `check-deployed-apis.sh` & `api-inventory.sh`
 
 These utilities query the WSO2 Publisher v3 REST APIs directly to audit deployed security schemes and gateway deployments.
 
-### Authentication via `.env.tokens`
-To authenticate, obtain your active browser session tokens from the WSO2 Publisher portal (Inspect Network tab):
+`api-inventory.sh` combines both audits and adds resource-level details. It emits one CSV row per API operation with these columns:
+
+`Publisher URL, API Name, Resource Path, Method, Backend URL, Security Scheme, External/Internal, Deployed Environments, Subscribed Applications`
+
+- Resource paths are `context + operation target`, with methods from the API definition.
+- Backend URLs are collected from production and sandbox endpoint configs.
+- `External/Internal` is determined by `EXTERNAL_ENVIRONMENTS` in the script (APIs deployed to any listed environment are marked `External`, otherwise `Internal`).
+- Subscriptions are paginated and deduplicated per API.
+
+### Authentication
+`api-inventory.sh` prefers HTTP Basic auth from `.env` (`APIM_USERNAME`, `APIM_PASSWORD`, `APIM_BASE_URL`) and only falls back to `.env.tokens` when credentials are missing or `AUTH_MODE=tokens` is set.
+
+To authenticate with tokens instead, obtain your active browser session tokens from the WSO2 Publisher portal (Inspect Network tab):
 - `AM_ACC_TOKEN_DEFAULT_P2` (Cookie)
 - `WSO2_AM_TOKEN_1_Default` (Bearer Token)
 
@@ -270,6 +282,13 @@ APIM_BASE_URL="https://apim-source.example.com"
 # 2. Audit Gateway Deployment Status
 ./check-deployed-apis.sh
 # Generates: deployed_apis.csv
+
+# 3. Combined API inventory (resources, methods, backends, deployments, subscriptions)
+./api-inventory.sh
+# Generates: api_inventory.csv
+
+# Custom output path
+./api-inventory.sh report.csv
 ```
 
 ---
